@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f172a">
+<title>Room Layout Planner</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#172033; --panel2:#243149; --panel3:#2f3e5a;
+    --ink:#e8eef7; --muted:#9aa8bd; --line:#31405c;
+    --accent:#38bdf8; --accent2:#0ea5e9; --danger:#f05252; --ok:#22c55e;
+    --room:#fbfcfe; --grid:#dde5ef; --gridB:#c3cedd;
+    --radius:13px; --shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:var(--ink); overscroll-behavior:none;
+    display:flex; flex-direction:column; height:100dvh; user-select:none;
+  }
+
+  /* ---- header ---- */
+  header{
+    padding:11px 15px; background:var(--panel); border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none;
+  }
+  .brand{display:flex; align-items:center; gap:9px;}
+  .brand .logo{font-size:20px;}
+  header h1{font-size:15px; margin:0; font-weight:750; letter-spacing:.2px;}
+  header .sub{font-size:11px; color:var(--muted); margin-top:1px;}
+  .hbtns{display:flex; gap:7px;}
+
+  /* ---- buttons ---- */
+  .btn{
+    border:1px solid var(--line); background:var(--panel2); color:var(--ink);
+    border-radius:11px; padding:10px 13px; font-size:14px; font-weight:650;
+    cursor:pointer; touch-action:manipulation; transition:transform .05s, background .15s;
+    display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+  }
+  .btn:active{transform:scale(.96);}
+  .btn.accent{background:linear-gradient(180deg,#38bdf8,#0ea5e9); border-color:#0ea5e9; color:#042536;}
+  .btn.danger{background:var(--danger); border-color:var(--danger); color:#fff;}
+  .btn.small{padding:8px 11px; font-size:13px; border-radius:10px;}
+  .btn.ghost{background:transparent;}
+  .btn.icon{padding:9px 11px;}
+
+  /* ---- stage / room ---- */
+  #stage{
+    flex:1; min-height:0; overflow:auto; display:flex; align-items:center; justify-content:center;
+    padding:30px 18px 18px; touch-action:pan-x pan-y;
+    background:
+      radial-gradient(1200px 400px at 50% -5%, #1b2740 0, transparent 60%), var(--bg);
+  }
+  #roomWrap{position:relative; padding:20px 0 0 22px;} /* room offset for the rulers */
+  #room{
+    position:relative; background:var(--room); border:3px solid #64748b;
+    border-radius:5px; box-shadow:var(--shadow);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size:var(--ft) var(--ft);
+  }
+  /* dimension labels on the walls */
+  .wallDim{position:absolute; font-size:11px; font-weight:750; color:var(--accent);
+    letter-spacing:.3px; pointer-events:none; text-shadow:0 1px 2px rgba(0,0,0,.4);}
+  .wallDim.top{top:1px; left:22px; right:0; text-align:center;}
+  .wallDim.left{left:-1px; top:20px; bottom:0; width:20px; display:flex; align-items:center; justify-content:center;
+    writing-mode:vertical-rl; transform:rotate(180deg);}
+
+  /* ---- items ---- */
+  .item{
+    position:absolute; display:flex; align-items:center; justify-content:center;
+    text-align:center; border:2px solid rgba(15,23,42,.35);
+    font-size:10px; line-height:1.1; color:#0b1220; font-weight:750;
+    overflow:hidden; cursor:grab; touch-action:none; padding:2px; border-radius:6px;
+    box-shadow:0 2px 7px rgba(0,0,0,.22);
+  }
+  .item.circle{border-radius:50%;}
+  .item .dim{font-weight:600; opacity:.72; font-size:9px; margin-top:1px;}
+  .item.sel{outline:3px solid var(--accent); outline-offset:2px; z-index:60;
+    box-shadow:0 8px 20px rgba(14,165,233,.4);}
+  .item.fire{background:repeating-linear-gradient(45deg,#fecaca 0 7px,#fca5a5 7px 14px);
+    border-color:#b91c1c; color:#7f1d1d;}
+  .item.door{background:repeating-linear-gradient(45deg,rgba(180,83,9,.12) 0 7px,rgba(180,83,9,.02) 7px 14px);
+    border:2px dashed #b45309; box-shadow:none; color:#92400e;}
+  .item.nook{background:repeating-linear-gradient(45deg,rgba(14,165,233,.14) 0 7px,rgba(14,165,233,.03) 7px 14px);
+    border:2px dashed #0ea5e9; box-shadow:none; color:#075985; font-size:9px;}
+  .door .bar{position:absolute; top:-2px; left:0; right:0; height:6px; background:#b45309; border-radius:3px;}
+  .door .lbl{position:relative; font-size:9px; background:rgba(251,252,254,.9); padding:0 3px; border-radius:3px;}
+
+  /* ---- bottom toolbar ---- */
+  #toolbar{
+    flex:none; background:var(--panel); border-top:1px solid var(--line);
+    padding:11px 14px calc(11px + env(safe-area-inset-bottom));
+  }
+  #tbDefault{display:flex; align-items:center; gap:10px;}
+  #tbDefault .addBtn{flex:1; justify-content:center; font-size:15px; padding:13px;}
+  .legend{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); white-space:nowrap;}
+  .legend .sq{width:13px; height:13px; border:1px solid var(--gridB); background:
+     linear-gradient(var(--grid) 1px, transparent 1px),
+     linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size:13px 13px; border-radius:2px;}
+
+  #tbSel{display:none;}
+  #tbSel .selhead{display:flex; align-items:center; justify-content:space-between; margin-bottom:9px;}
+  #tbSel .selname{font-size:15px; font-weight:750;}
+  #tbSel .seldim{font-size:11px; color:var(--muted); margin-top:1px;}
+  .selrow{display:flex; gap:7px; flex-wrap:wrap; align-items:center;}
+  .seg{display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden;}
+  .seg .btn{border:none; border-radius:0;}
+  .seg .btn + .btn{border-left:1px solid var(--line);}
+  .spacer{flex:1;}
+
+  /* ---- add/edit sheet ---- */
+  #scrim{position:fixed; inset:0; background:rgba(2,6,15,.55); opacity:0; pointer-events:none;
+    transition:opacity .2s; z-index:90;}
+  #scrim.show{opacity:1; pointer-events:auto;}
+  #sheet{
+    position:fixed; left:0; right:0; bottom:0; z-index:100;
+    background:var(--panel); border-top:1px solid var(--line);
+    border-radius:20px 20px 0 0; padding:8px 16px calc(18px + env(safe-area-inset-bottom));
+    transform:translateY(110%); transition:transform .24s cubic-bezier(.2,.8,.2,1);
+    box-shadow:0 -12px 40px rgba(0,0,0,.4); max-height:88dvh; overflow:auto;
+  }
+  #sheet.show{transform:translateY(0);}
+  .grab{width:40px; height:4px; border-radius:99px; background:var(--panel3); margin:6px auto 12px;}
+  .sheetTitle{font-size:16px; font-weight:750; margin:0 0 14px;}
+  .fld{display:flex; flex-direction:column; font-size:11px; color:var(--muted); gap:4px;}
+  .row{display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;}
+  .row + .row{margin-top:13px;}
+  input[type=text], input[type=number]{
+    background:var(--panel2); border:1px solid var(--line); color:var(--ink);
+    border-radius:11px; padding:11px; font-size:16px; width:100%;
+  }
+  input[type=number]{width:66px; text-align:center;}
+  input:focus{outline:none; border-color:var(--accent);}
+  input[type=color]{width:48px; height:48px; border:none; background:none; padding:0; border-radius:12px;}
+  .dimgroup{display:flex; gap:5px; align-items:flex-end;}
+  .dimgroup .unit{font-size:11px; color:var(--muted); padding-bottom:12px;}
+  .chips{display:flex; gap:9px; margin-top:4px;}
+  .chip{flex:1; text-align:center; font-size:14px; font-weight:650; padding:11px; border-radius:11px;
+    border:1px solid var(--line); background:var(--panel2); cursor:pointer;}
+  .chip.on{background:linear-gradient(180deg,#38bdf8,#0ea5e9); color:#042536; border-color:#0ea5e9;}
+  .sheetActions{display:flex; gap:10px; margin-top:18px;}
+  .sheetActions .btn{flex:1; justify-content:center; padding:13px; font-size:15px;}
+  .hint{font-size:11.5px; color:var(--muted); margin-top:12px; line-height:1.45;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="logo">🛋️</span>
+    <div>
+      <h1>Room Layout</h1>
+      <div class="sub" id="roomSub">14 ft × 8 ft</div>
+    </div>
+  </div>
+  <div class="hbtns">
+    <button class="btn small ghost" id="roomBtn">Room</button>
+    <button class="btn small ghost" id="resetBtn">Reset</button>
+  </div>
+</header>
+
+<div id="stage">
+  <div id="roomWrap">
+    <div class="wallDim top" id="dimTop">14 ft</div>
+    <div class="wallDim left" id="dimLeft">8 ft</div>
+    <div id="room"></div>
+  </div>
+</div>
+
+<div id="toolbar">
+  <div id="tbDefault">
+    <button class="btn accent addBtn" id="addOpen">＋ Add item</button>
+    <div class="legend"><span class="sq"></span>1 square = 1 ft</div>
+    <button class="btn small ghost" id="snapBtn">Snap 6″</button>
+  </div>
+
+  <div id="tbSel">
+    <div class="selhead">
+      <div>
+        <div class="selname" id="selName">Item</div>
+        <div class="seldim" id="selDims">—</div>
+      </div>
+      <button class="btn small ghost" id="deselect">Done ✓</button>
+    </div>
+    <div class="selrow">
+      <div class="seg">
+        <button class="btn small" data-rot="-15">⟲15°</button>
+        <button class="btn small" data-rot="15">15°⟳</button>
+        <button class="btn small" data-rot="90">90°⟳</button>
+      </div>
+      <button class="btn small" id="editSel">✎ Edit</button>
+      <div class="spacer"></div>
+      <button class="btn small danger" id="delSel">🗑 Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit sheet -->
+<div id="scrim"></div>
+<div id="sheet">
+  <div class="grab"></div>
+  <h2 class="sheetTitle" id="sheetTitle">Add an item</h2>
+
+  <div class="row">
+    <label class="fld" style="flex:1; min-width:150px;">NAME
+      <input type="text" id="fName" placeholder="e.g. Couch" autocomplete="off">
+    </label>
+    <label class="fld">COLOR
+      <input type="color" id="fColor" value="#7dd3fc">
+    </label>
+  </div>
+
+  <div class="row" style="margin-top:14px;">
+    <div class="fld" style="flex:1;">SHAPE
+      <div class="chips">
+        <div class="chip on" data-shape="rect" id="chipRect">▭ Rectangle</div>
+        <div class="chip" data-shape="circle" id="chipCircle">⬤ Circle</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:14px;">
+    <label class="fld" id="wLabel">WIDTH
+      <div class="dimgroup">
+        <input type="number" id="fWft" min="0" placeholder="ft"><span class="unit">ft</span>
+        <input type="number" id="fWin" min="0" placeholder="in"><span class="unit">in</span>
+      </div>
+    </label>
+    <label class="fld" id="dLabel">DEPTH
+      <div class="dimgroup">
+        <input type="number" id="fDft" min="0" placeholder="ft"><span class="unit">ft</span>
+        <input type="number" id="fDin" min="0" placeholder="in"><span class="unit">in</span>
+      </div>
+    </label>
+  </div>
+
+  <div class="sheetActions">
+    <button class="btn ghost" id="cancelSheet">Cancel</button>
+    <button class="btn accent" id="saveSheet">Add to room</button>
+  </div>
+  <div class="hint" id="sheetHint">Tip: measure in feet &amp; inches. For a round item, pick <b>Circle</b> and enter its diameter (how wide across).</div>
+</div>
+
+<script>
+/* ---------- units ---------- */
+const ftin=(f,i)=>(+f||0)*12+(+i||0);
+function fmtIn(inches){
+  const ft=Math.floor(inches/12), i=Math.round(inches-ft*12);
+  if(ft&&i) return ft+"'"+i+'"';
+  if(ft) return ft+"'";
+  return i+'"';
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- defaults: 14ft x 8ft LANDSCAPE, fireplace bumps out of the top wall ---------- */
+function defaults(){
+  return {
+    roomW: ftin(14,0),  // 168"  (horizontal)
+    roomD: ftin(10,0),  // 120"  (vertical) — 8ft measured + 2ft door recess
+    items:[
+      // fireplace flush to the top wall; exactly a 1'6" nook between its right edge and the corner
+      {name:"Fireplace", kind:"fire", shape:"rect", w:ftin(8,0), d:ftin(1,5), x:102, y:8.5, rot:0, color:"#fca5a5"},
+      {name:"Nook 1'6\"", kind:"nook", shape:"rect", w:ftin(1,6), d:ftin(1,5), x:159, y:8.5, rot:0, color:"#38bdf8"},
+      {name:"Opening", kind:"door", shape:"rect", w:ftin(2,0), d:9, x:5, y:30, rot:270, color:"#b45309"},
+      {name:"Door (swings out)", kind:"door", shape:"rect", w:ftin(2,0), d:9, x:5, y:58, rot:270, color:"#b45309"},
+      {name:"Entertainment Ctr", kind:"furn", shape:"rect", w:ftin(5,10), d:ftin(1,3)+0.75, x:95, y:88, rot:0, color:"#fdba74"},
+      {name:'65" TV', kind:"furn", shape:"rect", w:57, d:4, x:95, y:79, rot:0, color:"#334155"},
+      {name:"Bean Bag", kind:"furn", shape:"circle", w:ftin(4,9), d:ftin(4,9), x:52, y:50, rot:0, color:"#86efac"},
+      {name:"Toy Bin", kind:"furn", shape:"rect", w:ftin(3,6), d:ftin(0,11), x:150, y:24, rot:0, color:"#c4b5fd"},
+    ].map((d,i)=>({id:"d"+i,...d}))
+  };
+}
+
+let state, selId=null, editId=null, formShape="rect", nextColor=0;
+let snapInch=6; const snapCycle=[0,6,12], snapLbl={0:"Snap off",6:"Snap 6″",12:"Snap 1ft"};
+const palette=["#7dd3fc","#fca5a5","#fdba74","#86efac","#c4b5fd","#f9a8d4","#fcd34d","#5eead4","#f87171","#a3e635"];
+
+/* ---------- persistence ---------- */
+const KEY="roomLayout.v5";
+function load(){ try{const s=JSON.parse(localStorage.getItem(KEY)); if(s&&s.items){state=s;return;}}catch(e){} state=defaults(); }
+function save(){ try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){} }
+
+/* ---------- scale ---------- */
+const stage=document.getElementById('stage'), roomEl=document.getElementById('room');
+let scale=2;
+function computeScale(){
+  const availW=stage.clientWidth-36-22, availH=stage.clientHeight-48-20;
+  scale=Math.min(availW/state.roomW, availH/state.roomD);
+  if(!isFinite(scale)||scale<=0) scale=2;
+}
+
+/* ---------- render ---------- */
+function render(){
+  computeScale();
+  roomEl.style.width=(state.roomW*scale)+"px";
+  roomEl.style.height=(state.roomD*scale)+"px";
+  roomEl.style.setProperty('--ft',(12*scale)+"px");
+  roomEl.innerHTML="";
+
+  state.items.forEach(it=>{
+    const el=document.createElement('div');
+    let cls="item";
+    if(it.shape==="circle") cls+=" circle";
+    if(it.kind==="fire") cls+=" fire";
+    if(it.kind==="door") cls+=" door";
+    if(it.kind==="nook") cls+=" nook";
+    if(it.id===selId) cls+=" sel";
+    el.className=cls; el.dataset.id=it.id;
+    el.style.width=(it.w*scale)+"px";
+    el.style.height=(it.d*scale)+"px";
+    el.style.left=(it.x*scale)+"px";
+    el.style.top=(it.y*scale)+"px";
+    el.style.transform=`translate(-50%,-50%) rotate(${it.rot}deg)`;
+    if(it.kind==="furn"||it.kind==="fire") el.style.background=it.color;
+
+    if(it.kind==="door"){
+      el.innerHTML=`<div class="bar"></div><span class="lbl">${it.name}</span>`;
+    }else{
+      const big=it.w*scale>52 && it.d*scale>22;
+      const dimTxt=it.shape==="circle" ? "⌀ "+fmtIn(it.w) : fmtIn(it.w)+" × "+fmtIn(it.d);
+      el.innerHTML=big ? `<div>${it.name}<div class="dim">${dimTxt}</div></div>`
+                       : `<div style="font-size:9px">${it.name}</div>`;
+    }
+    roomEl.appendChild(el);
+  });
+
+  document.getElementById('dimTop').textContent=fmtIn(state.roomW);
+  document.getElementById('dimLeft').textContent=fmtIn(state.roomD);
+  document.getElementById('roomSub').textContent=`${fmtIn(state.roomW)} × ${fmtIn(state.roomD)}`;
+  updateToolbar();
+}
+
+/* ---------- toolbar ---------- */
+function updateToolbar(){
+  const sel=state.items.find(i=>i.id===selId);
+  document.getElementById('tbSel').style.display=sel?"block":"none";
+  document.getElementById('tbDefault').style.display=sel?"none":"flex";
+  if(sel){
+    document.getElementById('selName').textContent=sel.name;
+    document.getElementById('selDims').textContent=
+      (sel.shape==="circle"?"⌀ "+fmtIn(sel.w):`${fmtIn(sel.w)} × ${fmtIn(sel.d)}`)+`  ·  ${sel.rot}°`;
+  }
+}
+
+/* ---------- drag ---------- */
+let drag=null;
+roomEl.addEventListener('pointerdown', e=>{
+  const el=e.target.closest('.item'); if(!el) return;
+  selId=el.dataset.id;
+  const it=state.items.find(i=>i.id===selId);
+  drag={id:selId,sx:e.clientX,sy:e.clientY,ox:it.x,oy:it.y};
+  el.setPointerCapture(e.pointerId);
+  render();
+});
+roomEl.addEventListener('pointermove', e=>{
+  if(!drag) return;
+  const it=state.items.find(i=>i.id===drag.id);
+  let nx=drag.ox+(e.clientX-drag.sx)/scale, ny=drag.oy+(e.clientY-drag.sy)/scale;
+  if(snapInch){ nx=Math.round(nx/snapInch)*snapInch; ny=Math.round(ny/snapInch)*snapInch; }
+  it.x=clamp(nx,0,state.roomW); it.y=clamp(ny,0,state.roomD);
+  const el=roomEl.querySelector(`[data-id="${drag.id}"]`);
+  if(el){ el.style.left=(it.x*scale)+"px"; el.style.top=(it.y*scale)+"px"; }
+});
+function endDrag(){ if(drag){ drag=null; save(); updateToolbar(); } }
+roomEl.addEventListener('pointerup', endDrag);
+roomEl.addEventListener('pointercancel', endDrag);
+stage.addEventListener('pointerdown', e=>{
+  if(e.target.id==="stage"||e.target.id==="roomWrap"||e.target.id==="room"){ selId=null; render(); }
+});
+
+/* ---------- snap ---------- */
+document.getElementById('snapBtn').addEventListener('click',()=>{
+  snapInch=snapCycle[(snapCycle.indexOf(snapInch)+1)%snapCycle.length];
+  document.getElementById('snapBtn').textContent=snapLbl[snapInch];
+});
+
+/* ---------- sheet (add / edit) ---------- */
+const sheet=document.getElementById('sheet'), scrim=document.getElementById('scrim');
+const F={name:fName,color:fColor,wft:fWft,win:fWin,dft:fDft,din:fDin};
+function setShape(s){
+  formShape=s;
+  chipRect.classList.toggle('on',s==="rect");
+  chipCircle.classList.toggle('on',s==="circle");
+  wLabel.firstChild.textContent = s==="circle" ? "DIAMETER" : "WIDTH";
+  dLabel.style.display = s==="circle" ? "none" : "flex";
+}
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>setShape(c.dataset.shape)));
+
+function openSheet(edit){
+  editId=edit||null;
+  if(editId){
+    const it=state.items.find(i=>i.id===editId);
+    sheetTitle.textContent="Edit item"; saveSheet.textContent="Save changes";
+    setShape(it.shape); F.name.value=it.name; F.color.value=it.color;
+    const wf=Math.floor(it.w/12),wi=Math.round(it.w-wf*12),df=Math.floor(it.d/12),di=Math.round(it.d-df*12);
+    F.wft.value=wf||""; F.win.value=wi||""; F.dft.value=df||""; F.din.value=di||"";
+  }else{
+    sheetTitle.textContent="Add an item"; saveSheet.textContent="Add to room";
+    setShape("rect"); F.name.value=""; F.wft.value=""; F.win.value=""; F.dft.value=""; F.din.value="";
+    F.color.value=palette[nextColor%palette.length];
+  }
+  scrim.classList.add('show'); sheet.classList.add('show');
+}
+function closeSheet(){ scrim.classList.remove('show'); sheet.classList.remove('show'); editId=null; }
+document.getElementById('addOpen').addEventListener('click',()=>{ selId=null; render(); openSheet(); });
+document.getElementById('editSel').addEventListener('click',()=>{ if(selId) openSheet(selId); });
+document.getElementById('cancelSheet').addEventListener('click', closeSheet);
+scrim.addEventListener('click', closeSheet);
+
+document.getElementById('saveSheet').addEventListener('click',()=>{
+  const w=ftin(F.wft.value,F.win.value);
+  const d=formShape==="circle" ? w : ftin(F.dft.value,F.din.value);
+  const name=F.name.value.trim()||"Item";
+  if(w<=0 || d<=0){ alert(formShape==="circle"?"Enter a diameter.":"Enter a width and depth."); return; }
+  if(editId){
+    Object.assign(state.items.find(i=>i.id===editId),{name,w,d,color:F.color.value,shape:formShape});
+  }else{
+    nextColor++;
+    const it={id:"i"+Math.floor(performance.now())+"_"+Math.floor(Math.random()*999),
+      name,kind:"furn",shape:formShape,w,d,x:state.roomW/2,y:state.roomD/2,rot:0,color:F.color.value};
+    state.items.push(it); selId=it.id;
+  }
+  closeSheet(); save(); render();
+});
+
+/* ---------- selected controls ---------- */
+document.querySelectorAll('[data-rot]').forEach(b=>b.addEventListener('click',()=>{
+  const it=state.items.find(i=>i.id===selId); if(!it) return;
+  it.rot=((it.rot+(+b.dataset.rot))%360+360)%360; save(); render();
+}));
+document.getElementById('delSel').addEventListener('click',()=>{
+  if(!selId) return;
+  if(confirm("Delete this item?")){ state.items=state.items.filter(i=>i.id!==selId); selId=null; save(); render(); }
+});
+document.getElementById('deselect').addEventListener('click',()=>{ selId=null; render(); });
+
+/* ---------- room size ---------- */
+document.getElementById('roomBtn').addEventListener('click',()=>{
+  const p=s=>{const x=String(s).trim().split('.'); return ftin(+x[0]||0, x[1]?+((x[1]+"0").slice(0,2)):0);};
+  const w=prompt("Room WIDTH as feet.inches  (e.g. 14 or 14.6 = 14ft 6in):",(state.roomW/12).toFixed(2).replace(/\.00$/,'')); if(w===null)return;
+  const d=prompt("Room DEPTH as feet.inches:",(state.roomD/12).toFixed(2).replace(/\.00$/,'')); if(d===null)return;
+  const nw=p(w),nd=p(d); if(nw>0&&nd>0){ state.roomW=nw; state.roomD=nd; save(); render(); }
+});
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  if(confirm("Reset to the original room and items? This clears your changes.")){
+    localStorage.removeItem(KEY); state=defaults(); selId=null; render();
+  }
+});
+
+/* ---------- init ---------- */
+load();
+document.getElementById('snapBtn').textContent=snapLbl[snapInch];
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
